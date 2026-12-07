@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin – Termine verwalten</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header><h1>Admin-Bereich</h1></header>
+  <main>
+
+    <!-- Login -->
+    <section id="login-section" class="card login-box">
+      <h2>Anmeldung</h2>
+      <form id="login-form">
+        <label>E-Mail <input type="email" id="login-email" required></label>
+        <label>Passwort <input type="password" id="login-password" required></label>
+        <button type="submit">Einloggen</button>
+        <div class="form-msg" id="login-msg"></div>
+      </form>
+    </section>
+
+    <!-- Admin-Bereich -->
+    <section id="admin-section" class="hidden">
+      <div class="tabs">
+        <button id="tab-new" class="active">Neuen Termin anlegen</button>
+        <button id="tab-list" class="secondary">Termine verwalten</button>
+        <button id="logout-btn" class="danger" style="margin-left:auto;">Logout</button>
+      </div>
+
+      <!-- Neuer Termin -->
+      <div id="new-event-panel" class="card">
+        <h2>Neuen Termin anlegen</h2>
+        <form id="new-event-form">
+          <label>Name des Termins <span class="required">*</span>
+            <input type="text" id="ev-name" required>
+          </label>
+          <label>Datum <span class="required">*</span>
+            <input type="date" id="ev-date" required>
+          </label>
+          <label>Uhrzeit <span class="required">*</span>
+            <input type="time" id="ev-time" required>
+          </label>
+          <label>Ort <span class="required">*</span>
+            <input type="text" id="ev-location" required>
+          </label>
+          <label>Beschreibung
+            <textarea id="ev-desc"></textarea>
+          </label>
+          <label>Maximale Teilnehmerzahl <span class="required">*</span>
+            <input type="number" id="ev-max" min="1" value="10" required>
+          </label>
+
+          <h3 style="margin-top:1rem;">Anmeldefelder (Bezeichnungen selbst festlegen)</h3>
+          <label>Feld 1 (Pflicht) <input type="text" id="ev-f0" value="Name" required></label>
+          <label>Feld 2 (Pflicht) <input type="text" id="ev-f1" value="E-Mail" required></label>
+          <label>Feld 3 (optional) <input type="text" id="ev-f2" value="Bemerkung" required></label>
+
+          <button type="submit">Termin anlegen</button>
+          <div class="form-msg" id="new-event-msg"></div>
+        </form>
+      </div>
+
+      <!-- Terminliste -->
+      <div id="list-events-panel" class="card hidden">
+        <h2>Bestehende Termine</h2>
+        <div id="events-list"><p class="msg info">Lade…</p></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>
