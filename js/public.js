@@ -1,15 +1,13 @@
 import { db } from "./firebase-init.js";
 import {
   collection, getDocs, addDoc, query, where,
-  getCountFromServer, doc, getDoc
+  getCountFromServer
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const container = document.getElementById("events-container");
 const eventsCol = collection(db, "events");
 const regsCol = collection(db, "registrations");
 
-// Anmeldungen im Browser zwischenspeichern, damit ein Nutzer
-// sich nicht mehrfach für denselben Termin anmelden kann.
 const STORAGE_KEY = "my_registrations";
 function hasRegistered(eventId) {
   const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
@@ -22,7 +20,7 @@ function markRegistered(eventId) {
 }
 
 function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({
+  return String(s ?? "").replace(/[&<>"']/g, c => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   }[c]));
 }
@@ -35,9 +33,22 @@ async function loadEvents() {
       return;
     }
     container.innerHTML = "";
-    // Sortierung nach Datum + Uhrzeit im Frontend
     const events = [];
-    snap.forEach(d => events.push({ id: d.id, ...d.data() }));
+    const today = new Date().toISOString().split("T")[0]; // Format YYYY-MM-DD
+
+    snap.forEach(d => {
+      const ev = { id: d.id, ...d.data() };
+      // Punkt 3: Nur zukünftige oder heutige Termine anzeigen
+      if (ev.date >= today) {
+        events.push(ev);
+      }
+    });
+    
+    if (events.length === 0) {
+      container.innerHTML = '<p class="msg info">Aktuell sind keine (zukünftigen) Termine verfügbar.</p>';
+      return;
+    }
+
     events.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 
     for (const ev of events) {
@@ -53,17 +64,13 @@ async function renderEvent(ev) {
   const card = document.createElement("div");
   card.className = "card event-card";
 
-  const labels = ev.fieldLabels || ["Name", "E-Mail", "Bemerkung"];
   const dateStr = new Date(ev.date + "T00:00:00").toLocaleDateString("de-DE", {
     weekday: "long", day: "2-digit", month: "long", year: "numeric"
   });
 
-  // Aktuelle Anmeldezahl ermitteln
   let count = 0;
   try {
-    const cntSnap = await getCountFromServer(
-      query(regsCol, where("eventId", "==", ev.id))
-    );
+    const cntSnap = await getCountFromServer(query(regsCol, where("eventId", "==", ev.id)));
     count = cntSnap.data().count;
   } catch (e) { console.warn("Count-Fehler:", e); }
 
@@ -83,29 +90,35 @@ async function renderEvent(ev) {
 
   if (soldOut || hasRegistered(ev.id)) {
     if (hasRegistered(ev.id)) {
-      card.insertAdjacentHTML("beforeend",
-        '<p class="msg success">Du bist für diesen Termin bereits angemeldet.</p>');
+      card.insertAdjacentHTML("beforeend", '<p class="msg success">Du bist für diesen Termin bereits angemeldet.</p>');
     } else {
-      card.insertAdjacentHTML("beforeend",
-        '<div class="soldout">Ausgebucht</div>');
+      card.insertAdjacentHTML("beforeend", '<div class="soldout">Ausgebucht</div>');
     }
     return card;
   }
 
+  // Dynamisches Formular rendern
   const form = document.createElement("form");
+  let formHtml = "";
+  
+  (ev.fields || []).forEach(f => {
+    const reqStar = f.required ? ' <span class="required">*</span>' : ' <span style="color:#6b7280;font-weight:400;">(optional)</span>';
+    const reqAttr = f.required ? "required" : "";
+    
+    formHtml += `<label>${escapeHtml(f.label)}${reqStar}</label>`;
+    if (f.isTextarea) {
+      formHtml += `<textarea name="field_${escapeHtml(f.label)}" ${reqAttr}></textarea>`;
+    } else {
+      formHtml += `<input type="text" name="field_${escapeHtml(f.label)}" ${reqAttr}>`;
+    }
+  });
+
   form.innerHTML = `
-    <label>${escapeHtml(labels[0])} <span class="required">*</span>
-      <input type="text" name="f0" required>
-    </label>
-    <label>${escapeHtml(labels[1])} <span class="required">*</span>
-      <input type="text" name="f1" required>
-    </label>
-    <label>${escapeHtml(labels[2])} <span style="color:#6b7280;font-weight:400;">(optional)</span>
-      <input type="text" name="f2">
-    </label>
-    <button type="submit">Jetzt anmelden</button>
+    ${formHtml}
+    <button type="submit" style="margin-top: 1rem;">Jetzt anmelden</button>
     <div class="form-msg"></div>
   `;
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = form.querySelector("button");
@@ -114,22 +127,22 @@ async function renderEvent(ev) {
     msg.innerHTML = '<p class="msg info">Wird gesendet…</p>';
 
     try {
-      // Erneute Prüfung der Teilnehmerzahl vor dem Schreiben
-      const cntSnap = await getCountFromServer(
-        query(regsCol, where("eventId", "==", ev.id))
-      );
+      const cntSnap = await getCountFromServer(query(regsCol, where("eventId", "==", ev.id)));
       if (cntSnap.data().count >= ev.maxParticipants) {
         msg.innerHTML = '<p class="msg error">Ausgebucht – die maximale Teilnehmerzahl ist erreicht.</p>';
         return;
       }
 
       const data = new FormData(form);
+      const answers = {};
+      (ev.fields || []).forEach(f => {
+        answers[f.label] = data.get(`field_${f.label}`)?.toString().trim() || "";
+      });
+
       await addDoc(regsCol, {
         eventId: ev.id,
         eventName: ev.name,
-        field0: data.get("f0")?.toString().trim() || "",
-        field1: data.get("f1")?.toString().trim() || "",
-        field2: data.get("f2")?.toString().trim() || "",
+        answers: answers,
         createdAt: new Date().toISOString()
       });
 
