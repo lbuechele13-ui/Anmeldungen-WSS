@@ -14,14 +14,13 @@ const loginMsg = document.getElementById("login-msg");
 const newForm = document.getElementById("new-event-form");
 const newMsg = document.getElementById("new-event-msg");
 const eventsList = document.getElementById("events-list");
+const fieldsContainer = document.getElementById("dynamic-fields-container");
 
-// Zustand für Bearbeitung
 let editingEventId = null;
-
 const eventsCol = collection(db, "events");
 const regsCol = collection(db, "registrations");
 
-// Login
+// --- Login & Auth ---
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   loginMsg.innerHTML = "";
@@ -40,7 +39,7 @@ onAuthStateChanged(auth, (user) => {
   if (user) {
     loginSection.classList.add("hidden");
     adminSection.classList.remove("hidden");
-    resetForm(); // Formular zurücksetzen
+    resetForm();
     loadEvents();
   } else {
     loginSection.classList.remove("hidden");
@@ -50,7 +49,7 @@ onAuthStateChanged(auth, (user) => {
   }
 });
 
-// Tabs
+// --- Tabs ---
 document.getElementById("tab-new").addEventListener("click", () => {
   document.getElementById("tab-new").classList.add("active");
   document.getElementById("tab-list").classList.remove("active");
@@ -65,29 +64,64 @@ document.getElementById("tab-list").addEventListener("click", () => {
   loadEvents();
 });
 
-// Formular zurücksetzen (für Neuanlage oder Abbruch der Bearbeitung)
+// --- Dynamische Felder Logik ---
+function addFieldRow(label = "", required = false, isTextarea = false) {
+  const div = document.createElement("div");
+  div.className = "dynamic-field-row";
+  div.innerHTML = `
+    <input type="text" placeholder="Feldbezeichnung (z.B. Name)" value="${escapeHtml(label)}" required>
+    <label><input type="checkbox" ${required ? "checked" : ""}> Pflicht</label>
+    <label><input type="checkbox" ${isTextarea ? "checked" : ""}> Mehrzeilig</label>
+    <button type="button" class="remove-field" title="Feld entfernen">✕</button>
+  `;
+  div.querySelector(".remove-field").addEventListener("click", () => div.remove());
+  fieldsContainer.appendChild(div);
+}
+
+document.getElementById("add-field-btn").addEventListener("click", () => addFieldRow());
+
+// --- Formular zurücksetzen ---
 function resetForm() {
   editingEventId = null;
   newForm.reset();
-  document.getElementById("ev-f0").value = "Name";
-  document.getElementById("ev-f1").value = "E-Mail";
-  document.getElementById("ev-f2").value = "Bemerkung";
   document.getElementById("ev-max").value = "10";
+  
+  // Standardmäßig 2 Pflichtfelder anlegen
+  fieldsContainer.innerHTML = "";
+  addFieldRow("Name", true, false);
+  addFieldRow("E-Mail", true, false);
   
   const submitBtn = newForm.querySelector('button[type="submit"]');
   submitBtn.textContent = "Termin anlegen";
-  
-  // Abbrechen-Button entfernen, falls vorhanden
   const cancelBtn = document.getElementById("cancel-edit-btn");
   if (cancelBtn) cancelBtn.remove();
   newMsg.innerHTML = "";
 }
 
-// Neuen Termin speichern ODER bestehenden aktualisieren
+// --- Termin speichern oder aktualisieren ---
 newForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   newMsg.innerHTML = "";
   
+  // Dynamische Felder auslesen
+  const fields = [];
+  const fieldRows = fieldsContainer.querySelectorAll(".dynamic-field-row");
+  let isValid = true;
+  
+  fieldRows.forEach(row => {
+    const inputs = row.querySelectorAll("input");
+    const label = inputs[0].value.trim();
+    if (!label) { isValid = false; return; }
+    const required = inputs[1].checked;
+    const isTextarea = inputs[2].checked;
+    fields.push({ label, required, isTextarea });
+  });
+
+  if (!isValid || fields.length === 0) {
+    newMsg.innerHTML = '<p class="msg error">Bitte geben Sie allen Feldern einen Namen und legen Sie mindestens eines an.</p>';
+    return;
+  }
+
   const eventData = {
     name: document.getElementById("ev-name").value.trim(),
     date: document.getElementById("ev-date").value,
@@ -95,23 +129,16 @@ newForm.addEventListener("submit", async (e) => {
     location: document.getElementById("ev-location").value.trim(),
     description: document.getElementById("ev-desc").value.trim(),
     maxParticipants: parseInt(document.getElementById("ev-max").value, 10),
-    fieldLabels: [
-      document.getElementById("ev-f0").value.trim() || "Name",
-      document.getElementById("ev-f1").value.trim() || "E-Mail",
-      document.getElementById("ev-f2").value.trim() || "Bemerkung"
-    ]
+    fields: fields
   };
 
   try {
     if (editingEventId) {
-      // Update
       await updateDoc(doc(db, "events", editingEventId), eventData);
       newMsg.innerHTML = '<p class="msg success">Termin wurde aktualisiert.</p>';
       resetForm();
-      // Wechsle zurück zur Liste
       document.getElementById("tab-list").click();
     } else {
-      // Neu anlegen
       eventData.createdAt = new Date().toISOString();
       await addDoc(eventsCol, eventData);
       newMsg.innerHTML = '<p class="msg success">Termin wurde gespeichert.</p>';
@@ -124,7 +151,7 @@ newForm.addEventListener("submit", async (e) => {
   }
 });
 
-// Termine + Anmeldungen laden
+// --- Termine laden ---
 async function loadEvents() {
   eventsList.innerHTML = '<p class="msg info">Lade…</p>';
   try {
@@ -133,39 +160,54 @@ async function loadEvents() {
       eventsList.innerHTML = '<p class="msg info">Noch keine Termine angelegt.</p>';
       return;
     }
+    
+    // Punkt 3: Vergangene Termine im Admin auch anzeigen, aber markieren
     const events = [];
-    snap.forEach(d => events.push({ id: d.id, ...d.data() }));
-    events.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const today = new Date().toISOString().split("T")[0];
+    
+    snap.forEach(d => {
+      const ev = { id: d.id, ...d.data() };
+      ev.isPast = ev.date < today;
+      events.push(ev);
+    });
+    
+    // Sortieren: Zukünftige nach oben, vergangene nach unten
+    events.sort((a, b) => {
+      if (a.isPast !== b.isPast) return a.isPast ? 1 : -1;
+      return (a.date + a.time).localeCompare(b.date + b.time);
+    });
 
     eventsList.innerHTML = "";
     for (const ev of events) {
-      const cnt = await getCountFromServer(
-        query(regsCol, where("eventId", "==", ev.id))
-      );
+      const cnt = await getCountFromServer(query(regsCol, where("eventId", "==", ev.id)));
       const count = cnt.data().count;
 
-      const regSnap = await getDocs(
-        query(regsCol, where("eventId", "==", ev.id))
-      );
-      const rawRegs = regSnap.docs.map(d => d.data());
+      const regSnap = await getDocs(query(regsCol, where("eventId", "==", ev.id)));
+      const rawRegs = regSnap.docs.map(d => ({ id: d.id, ...d.data() }));
       
       const regItems = rawRegs.map(r => {
-        return `<li>
-          <strong>${escapeHtml(r.field0)}</strong> – ${escapeHtml(r.field1)}
-          ${r.field2 ? `<br><small>${escapeHtml(r.field2)}</small>` : ""}
+        const answersList = Object.entries(r.answers || {}).map(([k, v]) => 
+          `<br><small><em>${escapeHtml(k)}:</em> ${escapeHtml(v)}</small>`
+        ).join("");
+        return `<li style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>${escapeHtml(r.answers?.[ev.fields?.[0]?.label] || "Unbekannt")}</strong> ${answersList}</div>
+          <button class="danger delete-reg-btn" data-regid="${r.id}" style="padding: 0.2rem 0.5rem; font-size: 0.75rem; margin: 0;">Austragen</button>
         </li>`;
       }).join("") || "<li><em>Keine Anmeldungen</em></li>";
 
       const div = document.createElement("div");
       div.className = "card";
+      if (ev.isPast) div.style.opacity = "0.6";
+      
       div.innerHTML = `
-        <h3>${escapeHtml(ev.name)}</h3>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+          <h3>${escapeHtml(ev.name)} ${ev.isPast ? '<span style="font-size:0.8rem; color:#dc2626;">(Vergangen)</span>' : ''}</h3>
+        </div>
         <div class="event-meta">
           <span>📅 ${escapeHtml(ev.date)}</span>
           <span>🕒 ${escapeHtml(ev.time)} Uhr</span>
           <span>📍 ${escapeHtml(ev.location)}</span>
         </div>
-        <p>${escapeHtml(ev.description || "")}</p>
         <p><strong>${count} / ${ev.maxParticipants}</strong> Anmeldungen</p>
         
         <details>
@@ -180,58 +222,61 @@ async function loadEvents() {
         </div>
       `;
 
-      // Event Listener für Bearbeiten
+      // Austragen Button
+      div.querySelectorAll(".delete-reg-btn").forEach(btn => {
+        btn.addEventListener("click", async (e) => {
+          if (!confirm("Diese Anmeldung wirklich austragen?")) return;
+          try {
+            await deleteDoc(doc(db, "registrations", e.target.dataset.regid));
+            loadEvents(); // Liste neu laden
+          } catch (err) { alert("Fehler: " + err.message); }
+        });
+      });
+
+      // Bearbeiten Button
       div.querySelector(".edit-btn").addEventListener("click", () => {
         editingEventId = ev.id;
-        // Formular füllen
         document.getElementById("ev-name").value = ev.name || "";
         document.getElementById("ev-date").value = ev.date || "";
         document.getElementById("ev-time").value = ev.time || "";
         document.getElementById("ev-location").value = ev.location || "";
         document.getElementById("ev-desc").value = ev.description || "";
         document.getElementById("ev-max").value = ev.maxParticipants || 10;
-        document.getElementById("ev-f0").value = ev.fieldLabels?.[0] || "Name";
-        document.getElementById("ev-f1").value = ev.fieldLabels?.[1] || "E-Mail";
-        document.getElementById("ev-f2").value = ev.fieldLabels?.[2] || "Bemerkung";
+        
+        fieldsContainer.innerHTML = "";
+        if (ev.fields && ev.fields.length > 0) {
+          ev.fields.forEach(f => addFieldRow(f.label, f.required, f.isTextarea));
+        } else {
+          addFieldRow("Name", true, false); // Fallback für alte Termine
+        }
 
-        // Button-Text ändern
         const submitBtn = newForm.querySelector('button[type="submit"]');
         submitBtn.textContent = "Änderungen speichern";
-
-        // Abbrechen-Button hinzufügen, falls noch nicht da
         if (!document.getElementById("cancel-edit-btn")) {
           const cancelBtn = document.createElement("button");
-          cancelBtn.type = "button";
-          cancelBtn.id = "cancel-edit-btn";
-          cancelBtn.className = "secondary";
-          cancelBtn.style.marginLeft = "0.5rem";
+          cancelBtn.type = "button"; cancelBtn.id = "cancel-edit-btn";
+          cancelBtn.className = "secondary"; cancelBtn.style.marginLeft = "0.5rem";
           cancelBtn.textContent = "Abbrechen";
           cancelBtn.addEventListener("click", resetForm);
           submitBtn.parentNode.insertBefore(cancelBtn, submitBtn.nextSibling);
         }
-
-        // Zum Formular wechseln
         document.getElementById("tab-new").click();
       });
 
-      // Event Listener für Löschen
+      // Termin löschen
       div.querySelector(".delete-btn").addEventListener("click", async () => {
-        if (!confirm(`Termin "${ev.name}" wirklich löschen?`)) return;
+        if (!confirm(`Termin "${ev.name}" wirklich löschen? (Die Anmeldungen bleiben in der DB)`)) return;
         try {
           await deleteDoc(doc(db, "events", ev.id));
-          if (editingEventId === ev.id) resetForm(); // Falls der bearbeitete Termin gelöscht wird
+          if (editingEventId === ev.id) resetForm();
           loadEvents();
-        } catch (err) {
-          alert("Löschen fehlgeschlagen: " + err.message);
-        }
+        } catch (err) { alert("Fehler: " + err.message); }
       });
 
-      // Event Listener für CSV Export
+      // CSV Export (dynamisch angepasst)
       const exportBtn = div.querySelector(".export-btn");
       if (exportBtn) {
-        exportBtn.addEventListener("click", () => {
-          exportToCsv(ev.name, ev.fieldLabels || ["Feld 1", "Feld 2", "Feld 3"], rawRegs);
-        });
+        exportBtn.addEventListener("click", () => exportToCsv(ev.name, ev.fields || [], rawRegs));
       }
 
       eventsList.appendChild(div);
@@ -242,35 +287,28 @@ async function loadEvents() {
   }
 }
 
-// Hilfsfunktion für CSV Export
-function exportToCsv(eventName, labels, regs) {
-  // CSV-Kopfzeile zusammenbauen
-  const headers = [labels[0], labels[1], labels[2] || "Optional", "Anmeldedatum"];
+// --- CSV Export dynamisch ---
+function exportToCsv(eventName, fields, regs) {
+  const headers = [...fields.map(f => `"${f.label.replace(/"/g, '""')}"`), '"Anmeldedatum"'];
   
-  // Zeilen für die Daten
   const rows = regs.map(r => {
-    // Werte bereinigen (Anführungszeichen verdoppeln, falls Kommas vorkommen)
-    const clean = (val) => `"${String(val || "").replace(/"/g, '""')}"`;
+    const rowData = fields.map(f => {
+      const val = r.answers?.[f.label] || "";
+      return `"${String(val).replace(/"/g, '""')}"`;
+    });
     const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleString("de-DE") : "";
-    return [clean(r.field0), clean(r.field1), clean(r.field2), clean(dateStr)].join(";");
+    rowData.push(`"${dateStr}"`);
+    return rowData.join(";");
   });
 
-  // Zusammenfügen (Semikolon als Trennzeichen ist in DE-Excel Standard)
   const csvContent = [headers.join(";"), ...rows].join("\n");
-  
-  // BOM (Byte Order Mark) hinzufügen, damit Excel Umlaute (ä, ö, ü) richtig erkennt
   const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
-  
-  // Download-Link erstellen und klicken
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  // Dateinamen bereinigen (keine Sonderzeichen)
   const safeName = eventName.replace(/[^a-z0-9]/gi, "_").toLowerCase();
   a.download = `anmeldungen_${safeName}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
 
