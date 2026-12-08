@@ -242,6 +242,7 @@ async function loadEvents() {
         document.getElementById("ev-location").value = ev.location || "";
         document.getElementById("ev-desc").value = ev.description || "";
         document.getElementById("ev-max").value = ev.maxParticipants || 10;
+        document.getElementById("ev-allow-guests").checked = ev.allowGuests || false;
         
         fieldsContainer.innerHTML = "";
         if (ev.fields && ev.fields.length > 0) {
