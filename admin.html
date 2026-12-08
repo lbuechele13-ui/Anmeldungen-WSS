@@ -29,7 +29,7 @@
         <button id="logout-btn" class="danger" style="margin-left:auto;">Logout</button>
       </div>
 
-            <!-- Neuer Termin -->
+      <!-- Neuer Termin -->
       <div id="new-event-panel" class="card">
         <h2>Neuen Termin anlegen</h2>
         <form id="new-event-form">
@@ -52,7 +52,7 @@
             <input type="number" id="ev-max" min="1" value="10" required>
           </label>
 
-          <!-- HIER BEGINNT DER NEUE TEIL -->
+          <!-- Dynamische Anmeldefelder -->
           <h3 style="margin-top:1.5rem;">Anmeldefelder</h3>
           <p style="font-size:0.85rem; color:#6b7280; margin-top:-0.5rem;">Legen Sie fest, welche Informationen die Teilnehmer angeben müssen.</p>
           
@@ -61,12 +61,6 @@
           <button type="button" id="add-field-btn" class="secondary" style="padding: 0.4rem 0.8rem; font-size: 0.9rem; margin-bottom: 1rem;">
             + Weiteres Feld hinzufügen
           </button>
-          <!-- HIER ENDET DER NEUE TEIL -->
-
-          <button type="submit">Termin anlegen</button>
-          <div class="form-msg" id="new-event-msg"></div>
-        </form>
-      </div>
 
           <button type="submit">Termin anlegen</button>
           <div class="form-msg" id="new-event-msg"></div>
