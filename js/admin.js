@@ -290,17 +290,47 @@ async function loadEvents() {
 
 // --- CSV Export dynamisch ---
 function exportToCsv(eventName, fields, regs) {
-  const headers = [...fields.map(f => `"${f.label.replace(/"/g, '""')}"`), '"Anmeldedatum"'];
+  const headers = [...fields.map(f => `"${f.label.replace(/"/g, '""')}"`), '"Anmeldedatum"', '"Begleitperson"'];
   
-  const rows = regs.map(r => {
-    const rowData = fields.map(f => {
+  const rows = [];
+  
+  regs.forEach(r => {
+    const seats = r.seats || 1;
+    const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleString("de-DE") : "";
+    
+    // Basisdaten der Buchung
+    const baseData = fields.map(f => {
       const val = r.answers?.[f.label] || "";
       return `"${String(val).replace(/"/g, '""')}"`;
     });
-    const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleString("de-DE") : "";
-    rowData.push(`"${dateStr}"`);
-    return rowData.join(";");
+    
+    // Erzeuge für jeden gebuchten Platz eine eigene Zeile
+    for (let i = 1; i <= seats; i++) {
+      // Bei der zweiten Person (i > 1) hängen wir "(Begleitperson X)" an den Namen an, falls es ein Namensfeld gibt
+      let rowData = [...baseData];
+      if (i > 1 && fields.length > 0 && fields[0].label.toLowerCase().includes("name")) {
+        // Wenn das erste Feld ein Namensfeld ist, modifizieren wir es für die Begleitpersonen
+        rowData[0] = `"${String(r.answers?.[fields[0].label] || "").replace(/"/g, '""')} (Begleitperson ${i-1})"`;
+      }
+      
+      const mainPerson = i === 1 ? "Ja" : "Nein";
+      rowData.push(`"${dateStr}"`);
+      rowData.push(`"${mainPerson}"`);
+      
+      rows.push(rowData.join(";"));
+    }
   });
+
+  const csvContent = [headers.join(";"), ...rows].join("\n");
+  const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const safeName = eventName.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+  a.download = `anmeldungen_${safeName}.csv`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
   const csvContent = [headers.join(";"), ...rows].join("\n");
   const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
