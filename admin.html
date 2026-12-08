@@ -51,11 +51,14 @@
           <label>Maximale Teilnehmerzahl <span class="required">*</span>
             <input type="number" id="ev-max" min="1" value="10" required>
           </label>
-
-          <h3 style="margin-top:1rem;">Anmeldefelder (Bezeichnungen selbst festlegen)</h3>
-          <label>Feld 1 (Pflicht) <input type="text" id="ev-f0" value="Name" required></label>
-          <label>Feld 2 (Pflicht) <input type="text" id="ev-f1" value="E-Mail" required></label>
-          <label>Feld 3 (optional) <input type="text" id="ev-f2" value="Bemerkung" required></label>
+                  <h3 style="margin-top:1.5rem;">Anmeldefelder</h3>
+          <p style="font-size:0.85rem; color:#6b7280; margin-top:-0.5rem;">Legen Sie fest, welche Informationen die Teilnehmer angeben müssen.</p>
+          
+          <div id="dynamic-fields-container" style="margin-bottom: 1rem;"></div>
+          
+          <button type="button" id="add-field-btn" class="secondary" style="padding: 0.4rem 0.8rem; font-size: 0.9rem; margin-bottom: 1rem;">
+            + Weiteres Feld hinzufügen
+          </button>
 
           <button type="submit">Termin anlegen</button>
           <div class="form-msg" id="new-event-msg"></div>
