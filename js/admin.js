@@ -121,6 +121,7 @@ newForm.addEventListener("submit", async (e) => {
     newMsg.innerHTML = '<p class="msg error">Bitte geben Sie allen Feldern einen Namen und legen Sie mindestens eines an.</p>';
     return;
   }
+  
   const eventData = {
     name: document.getElementById("ev-name").value.trim(),
     date: document.getElementById("ev-date").value,
@@ -179,18 +180,21 @@ async function loadEvents() {
 
     eventsList.innerHTML = "";
     for (const ev of events) {
-      const cnt = await getCountFromServer(query(regsCol, where("eventId", "==", ev.id)));
-      const count = cnt.data().count;
-
+      // Plätze berechnen (nicht nur Dokumente zählen!)
       const regSnap = await getDocs(query(regsCol, where("eventId", "==", ev.id)));
       const rawRegs = regSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      
+      let count = 0;
+      rawRegs.forEach(r => { count += (r.seats || 1); });
       
       const regItems = rawRegs.map(r => {
         const answersList = Object.entries(r.answers || {}).map(([k, v]) => 
           `<br><small><em>${escapeHtml(k)}:</em> ${escapeHtml(v)}</small>`
         ).join("");
+        const seatsText = r.seats > 1 ? ` <span style="color:#1e3a8a; font-weight:bold;">(inkl. ${r.seats - 1} Begleitperson(en))</span>` : "";
+        
         return `<li style="display:flex; justify-content:space-between; align-items:center;">
-          <div><strong>${escapeHtml(r.answers?.[ev.fields?.[0]?.label] || "Unbekannt")}</strong> ${answersList}</div>
+          <div><strong>${escapeHtml(r.answers?.[ev.fields?.[0]?.label] || "Unbekannt")}</strong>${seatsText} ${answersList}</div>
           <button class="danger delete-reg-btn" data-regid="${r.id}" style="padding: 0.2rem 0.5rem; font-size: 0.75rem; margin: 0;">Austragen</button>
         </li>`;
       }).join("") || "<li><em>Keine Anmeldungen</em></li>";
@@ -208,7 +212,7 @@ async function loadEvents() {
           <span>🕒 ${escapeHtml(ev.time)} Uhr</span>
           <span>📍 ${escapeHtml(ev.location)}</span>
         </div>
-        <p><strong>${count} / ${ev.maxParticipants}</strong> Anmeldungen</p>
+        <p><strong>${count} / ${ev.maxParticipants}</strong> Plätze belegt</p>
         
         <details>
           <summary style="cursor:pointer; color:#1e3a8a; margin-bottom:0.5rem;">Anmeldeliste anzeigen</summary>
@@ -225,7 +229,7 @@ async function loadEvents() {
       // Austragen Button
       div.querySelectorAll(".delete-reg-btn").forEach(btn => {
         btn.addEventListener("click", async (e) => {
-          if (!confirm("Diese Anmeldung wirklich austragen?")) return;
+          if (!confirm("Diese Anmeldung wirklich austragen? (Alle zugehörigen Plätze werden freigegeben)")) return;
           try {
             await deleteDoc(doc(db, "registrations", e.target.dataset.regid));
             loadEvents(); // Liste neu laden
@@ -274,7 +278,7 @@ async function loadEvents() {
         } catch (err) { alert("Fehler: " + err.message); }
       });
 
-      // CSV Export (dynamisch angepasst)
+      // CSV Export
       const exportBtn = div.querySelector(".export-btn");
       if (exportBtn) {
         exportBtn.addEventListener("click", () => exportToCsv(ev.name, ev.fields || [], rawRegs));
@@ -290,7 +294,7 @@ async function loadEvents() {
 
 // --- CSV Export dynamisch ---
 function exportToCsv(eventName, fields, regs) {
-  const headers = [...fields.map(f => `"${f.label.replace(/"/g, '""')}"`), '"Anmeldedatum"', '"Begleitperson"'];
+  const headers = [...fields.map(f => `"${f.label.replace(/"/g, '""')}"`), '"Anmeldedatum"', '"Hauptperson?"'];
   
   const rows = [];
   
@@ -306,10 +310,10 @@ function exportToCsv(eventName, fields, regs) {
     
     // Erzeuge für jeden gebuchten Platz eine eigene Zeile
     for (let i = 1; i <= seats; i++) {
-      // Bei der zweiten Person (i > 1) hängen wir "(Begleitperson X)" an den Namen an, falls es ein Namensfeld gibt
       let rowData = [...baseData];
+      
+      // Wenn es eine Begleitperson ist (i > 1) und das erste Feld ein Namensfeld ist
       if (i > 1 && fields.length > 0 && fields[0].label.toLowerCase().includes("name")) {
-        // Wenn das erste Feld ein Namensfeld ist, modifizieren wir es für die Begleitpersonen
         rowData[0] = `"${String(r.answers?.[fields[0].label] || "").replace(/"/g, '""')} (Begleitperson ${i-1})"`;
       }
       
@@ -320,17 +324,6 @@ function exportToCsv(eventName, fields, regs) {
       rows.push(rowData.join(";"));
     }
   });
-
-  const csvContent = [headers.join(";"), ...rows].join("\n");
-  const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  const safeName = eventName.replace(/[^a-z0-9]/gi, "_").toLowerCase();
-  a.download = `anmeldungen_${safeName}.csv`;
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
 
   const csvContent = [headers.join(";"), ...rows].join("\n");
   const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
