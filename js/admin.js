@@ -121,7 +121,6 @@ newForm.addEventListener("submit", async (e) => {
     newMsg.innerHTML = '<p class="msg error">Bitte geben Sie allen Feldern einen Namen und legen Sie mindestens eines an.</p>';
     return;
   }
-
   const eventData = {
     name: document.getElementById("ev-name").value.trim(),
     date: document.getElementById("ev-date").value,
@@ -129,7 +128,8 @@ newForm.addEventListener("submit", async (e) => {
     location: document.getElementById("ev-location").value.trim(),
     description: document.getElementById("ev-desc").value.trim(),
     maxParticipants: parseInt(document.getElementById("ev-max").value, 10),
-    fields: fields
+    fields: fields,
+    allowGuests: document.getElementById("ev-allow-guests").checked // NEU
   };
 
   try {
