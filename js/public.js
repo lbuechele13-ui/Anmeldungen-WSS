@@ -68,10 +68,14 @@ async function renderEvent(ev) {
     weekday: "long", day: "2-digit", month: "long", year: "numeric"
   });
 
-  let count = 0;
+    let count = 0;
   try {
-    const cntSnap = await getCountFromServer(query(regsCol, where("eventId", "==", ev.id)));
-    count = cntSnap.data().count;
+    // Wir holen uns alle Anmeldungen, um die Plätze zusammenzurechnen
+    const regSnap = await getDocs(query(regsCol, where("eventId", "==", ev.id)));
+    regSnap.forEach(d => {
+      // Falls "seats" (Plätze) existiert, nehmen wir das, sonst 1
+      count += (d.data().seats || 1);
+    });
   } catch (e) { console.warn("Count-Fehler:", e); }
 
   const soldOut = count >= ev.maxParticipants;
@@ -97,21 +101,29 @@ async function renderEvent(ev) {
     return card;
   }
 
-  // Dynamisches Formular rendern
+    // Dynamisches Formular rendern
   const form = document.createElement("form");
   let formHtml = "";
   
   (ev.fields || []).forEach(f => {
-    const reqStar = f.required ? ' <span class="required">*</span>' : ' <span style="color:#6b7280;font-weight:400;">(optional)</span>';
-    const reqAttr = f.required ? "required" : "";
-    
-    formHtml += `<label>${escapeHtml(f.label)}${reqStar}</label>`;
-    if (f.isTextarea) {
-      formHtml += `<textarea name="field_${escapeHtml(f.label)}" ${reqAttr}></textarea>`;
-    } else {
-      formHtml += `<input type="text" name="field_${escapeHtml(f.label)}" ${reqAttr}>`;
-    }
+    // ... (bestehender Code für die Felder) ...
   });
+
+  // NEU: Begleitpersonen hinzufügen, falls erlaubt
+  if (ev.allowGuests) {
+    formHtml += `
+      <label style="margin-top:1rem; border-top:1px solid #e5e7eb; padding-top:1rem;">
+        Wie viele Personen melden Sie sich an (inkl. Ihnen)? <span class="required">*</span>
+      </label>
+      <select name="seats" id="seats-select" required style="width:100%; padding:.5rem .65rem; border:1px solid #d1d5db; border-radius:6px; font-size:1rem;">
+        <option value="1">1 Person (nur ich)</option>
+        <option value="2">2 Personen</option>
+        <option value="3">3 Personen</option>
+        <option value="4">4 Personen</option>
+        <option value="5">5 Personen</option>
+      </select>
+    `;
+  }
 
   form.innerHTML = `
     ${formHtml}
@@ -133,16 +145,27 @@ async function renderEvent(ev) {
         return;
       }
 
-      const data = new FormData(form);
+         const data = new FormData(form);
       const answers = {};
       (ev.fields || []).forEach(f => {
         answers[f.label] = data.get(`field_${f.label}`)?.toString().trim() || "";
       });
 
+      // NEU: Anzahl der Plätze auslesen
+      const seats = ev.allowGuests ? parseInt(data.get("seats"), 10) : 1;
+
+      // NEU: Vor dem Speichern prüfen, ob noch genug Plätze frei sind!
+      if (count + seats > ev.maxParticipants) {
+        msg.innerHTML = `<p class="msg error">Nicht genug Plätze frei. Es sind nur noch ${ev.maxParticipants - count} Plätze verfügbar.</p>`;
+        btn.disabled = false;
+        return;
+      }
+
       await addDoc(regsCol, {
         eventId: ev.id,
         eventName: ev.name,
         answers: answers,
+        seats: seats, // NEU
         createdAt: new Date().toISOString()
       });
 
