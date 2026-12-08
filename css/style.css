@@ -1,71 +1,110 @@
 * { box-sizing: border-box; }
+
 body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   margin: 0; padding: 0;
   background: #f4f6f8; color: #1f2937;
   line-height: 1.5;
 }
+
 header {
   background: #1e3a8a; color: #fff;
   padding: 1rem 1.5rem;
 }
+
 header h1 { margin: 0; font-size: 1.4rem; }
+
 main { max-width: 900px; margin: 0 auto; padding: 1.5rem; }
+
 .card {
   background: #fff; border-radius: 10px;
   box-shadow: 0 1px 3px rgba(0,0,0,.08);
   padding: 1.25rem; margin-bottom: 1.25rem;
 }
+
 .event-card h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
+
 .event-meta { color: #6b7280; font-size: .9rem; margin-bottom: .5rem; }
 .event-meta span { margin-right: 1rem; }
+
 .event-desc { margin: .5rem 0 1rem; }
+
 label { display: block; margin: .75rem 0 .25rem; font-weight: 500; font-size: .95rem; }
 label .required { color: #dc2626; }
-input[type=text], input[type=email], input[type=date],
-input[type=time], input[type=number], textarea {
+
+input[type=text], input[type=email], input[type=password], 
+input[type=date], input[type=time], input[type=number], textarea {
   width: 100%; padding: .5rem .65rem;
   border: 1px solid #d1d5db; border-radius: 6px;
   font-size: 1rem; font-family: inherit;
 }
+
 textarea { min-height: 70px; resize: vertical; }
+
 button {
   background: #1e3a8a; color: #fff;
   border: 0; border-radius: 6px;
   padding: .6rem 1.2rem; font-size: 1rem;
   cursor: pointer; margin-top: .75rem;
 }
+
 button:hover { background: #1e40af; }
 button:disabled { background: #9ca3af; cursor: not-allowed; }
+
 button.secondary { background: #6b7280; }
+button.secondary:hover { background: #4b5563; }
 button.danger { background: #dc2626; }
+button.danger:hover { background: #b91c1c; }
+
 .msg { padding: .75rem 1rem; border-radius: 6px; margin-top: 1rem; }
 .msg.success { background: #d1fae5; color: #065f46; }
 .msg.error { background: #fee2e2; color: #991b1b; }
 .msg.info { background: #dbeafe; color: #1e40af; }
+
 .soldout {
   background: #fef2f2; color: #991b1b;
   padding: 1rem; border-radius: 6px;
   font-weight: 600; text-align: center;
   margin-top: 1rem;
 }
+
 .login-box { max-width: 380px; margin: 3rem auto; }
-.reg-list { margin-top: .75rem; font-size: .9rem; }
-.reg-list li { padding: .35rem 0; border-bottom: 1px solid #e5e7eb; }
+
+.reg-list { margin-top: .75rem; font-size: .9rem; padding-left: 1.2rem; }
+.reg-list li { padding: .5rem 0; border-bottom: 1px solid #e5e7eb; }
 .reg-list li:last-child { border-bottom: 0; }
+
 .tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
 .tabs button { margin-top: 0; }
 .tabs button.active { background: #1e40af; }
-.hidden { display: none; }
 
-/* Neue Styles für dynamische Felder im Admin */
+.hidden { display: none !important; }
+
+/* --- Styles für die dynamischen Anmeldefelder im Admin-Bereich --- */
 .dynamic-field-row {
   display: flex; gap: 0.5rem; align-items: center;
   background: #f9fafb; padding: 0.75rem; border-radius: 6px;
   margin-bottom: 0.5rem; border: 1px solid #e5e7eb;
 }
-.dynamic-field-row input[type="text"] { flex: 2; margin: 0; }
-.dynamic-field-row label { display: flex; align-items: center; gap: 0.25rem; margin: 0; font-weight: normal; font-size: 0.85rem; cursor: pointer; }
-.dynamic-field-row input[type="checkbox"] { margin: 0; }
-.dynamic-field-row button { margin: 0; padding: 0.4rem 0.6rem; background: #ef4444; font-size: 0.85rem; }
+
+.dynamic-field-row input[type="text"] { 
+  flex: 2; 
+  margin: 0; 
+}
+
+.dynamic-field-row label { 
+  display: flex; align-items: center; gap: 0.25rem; 
+  margin: 0; font-weight: normal; font-size: 0.85rem; 
+  cursor: pointer; white-space: nowrap;
+}
+
+.dynamic-field-row input[type="checkbox"] { 
+  margin: 0; 
+  cursor: pointer;
+}
+
+.dynamic-field-row button { 
+  margin: 0; padding: 0.4rem 0.6rem; 
+  background: #ef4444; font-size: 0.85rem; 
+}
 .dynamic-field-row button:hover { background: #dc2626; }
